@@ -16,6 +16,8 @@ from prometheus_client import (CONTENT_TYPE_LATEST, CollectorRegistry, Counter, 
                                generate_latest)
 from prometheus_client.core import GaugeMetricFamily
 
+from expense_tracker_agent.paths import BACKUP_SUCCESS_MARKER
+
 log = logging.getLogger(__name__)
 
 
@@ -51,6 +53,27 @@ class _BackupCollector:
         gauge = GaugeMetricFamily("expenseai_newest_backup_file_timestamp",
                                   "Unix time of the newest expenses backup file (0 = none); a file is not proof the backup finished")
         gauge.add_metric([], newest)
+        yield gauge
+
+
+class _BackupSuccessCollector:
+    """Time of the last fully successful nightly backup, from the marker scripts/backup_db.py writes.
+
+    Unlike the file time above, it is written only after the local copies AND the Drive uploads worked."""
+
+    def __init__(self, backup_dir):
+        self._dir = backup_dir
+
+    def collect(self):
+        stamp = 0.0
+        try:
+            directory = self._dir() if callable(self._dir) else self._dir
+            stamp = float((Path(directory) / BACKUP_SUCCESS_MARKER).read_text().strip())
+        except (OSError, ValueError):       # no marker yet, or a broken one: no success to report
+            stamp = 0.0
+        gauge = GaugeMetricFamily("expenseai_last_backup_success_timestamp",
+                                  "Unix time of the last fully successful backup run (0 = none yet)")
+        gauge.add_metric([], stamp)
         yield gauge
 
 
@@ -109,6 +132,7 @@ class Metrics:
                                  ["status"], registry=registry)
         self._ai_chat_as: Optional[str] = None
         registry.register(_BackupCollector(backup_dir))
+        registry.register(_BackupSuccessCollector(backup_dir))
         registry.register(_ExpenseRowsCollector())
         registry.register(_TripRowsCollector())
         self._start_at_zero()

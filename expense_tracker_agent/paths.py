@@ -35,6 +35,10 @@ def _override(var: str, environ: Mapping[str, str]) -> Optional[Path]:
     return Path(value).expanduser().resolve() if value else None
 
 
+# Written by scripts/backup_db.py after a fully successful nightly run (local copies and Drive uploads).
+BACKUP_SUCCESS_MARKER = "last_success.txt"
+
+
 def backup_dir(environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None) -> Path:
     """Where dated backups are written: EXPENSE_BACKUP_DIR, else the platform default."""
     environ = os.environ if environ is None else environ

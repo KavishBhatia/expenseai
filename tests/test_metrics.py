@@ -310,6 +310,7 @@ def test_series_count_matches_the_label_lists_so_a_new_label_shows_up_here(m, re
                 + per_counter                                    # duplicates
                 + len(metrics.ROUTES) * (buckets + 3)            # buckets, count, sum, _created
                 + 1                                              # newest backup file time
+                + 1                                              # last successful backup time
                 + len(metrics.SOURCES) + 1                       # saved rows per source (and 'other')
                 + 1)                                             # saved trip rows
     assert sum(len(f.samples) for f in reg.collect()) == expected
@@ -485,3 +486,36 @@ def test_a_trips_database_error_leaves_the_trip_gauge_out_and_the_scrape_working
 
 def test_metrics_endpoint_serves_the_trip_gauge(m):
     assert b"expenseai_trip_expense_rows " in client(m).get("/metrics").data
+
+
+# --- time of the last fully successful nightly backup (written by scripts/backup_db.py) ---
+
+def _success(registry):
+    return registry.get_sample_value("expenseai_last_backup_success_timestamp")
+
+
+def test_last_backup_success_is_zero_without_a_marker(m, reg):
+    assert _success(reg) == 0
+
+
+def test_last_backup_success_reads_the_marker_the_script_writes(m, reg, tmp_path):
+    from expense_tracker_agent.paths import BACKUP_SUCCESS_MARKER
+    (tmp_path / BACKUP_SUCCESS_MARKER).write_text("1765000000.5")
+    assert _success(reg) == 1765000000.5
+
+
+def test_a_backup_file_alone_is_not_a_success(m, reg, tmp_path):
+    (tmp_path / "expenses_2026-12-14.db").write_text("x")      # e.g. a deploy's safety copy
+    assert _success(reg) == 0
+    assert value(reg, "expenseai_newest_backup_file_timestamp") > 0
+
+
+def test_a_broken_marker_counts_as_no_success_and_the_scrape_works(m, reg, tmp_path):
+    from expense_tracker_agent.paths import BACKUP_SUCCESS_MARKER
+    (tmp_path / BACKUP_SUCCESS_MARKER).write_text("not a number")
+    assert _success(reg) == 0
+    assert value(reg, "expenseai_newest_backup_file_timestamp") is not None
+
+
+def test_metrics_endpoint_serves_the_backup_success_time(m):
+    assert b"expenseai_last_backup_success_timestamp " in client(m).get("/metrics").data

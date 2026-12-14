@@ -71,6 +71,10 @@ CONFIG_DIR = _location("EXPENSE_CONFIG_DIR", Path.home() / ".config" / "expense_
 CREDENTIALS_PATH = CONFIG_DIR / "credentials.json"
 TOKEN_PATH = CONFIG_DIR / "gdrive_token.json"
 
+# Written only when a full run worked (local copies and Drive uploads). The app reports its time to
+# Grafana, which emails when it gets old. Same name as expense_tracker_agent.paths.BACKUP_SUCCESS_MARKER.
+SUCCESS_MARKER = "last_success.txt"
+
 GDRIVE_FOLDER_NAME = "ExpenseTrackerBackups"
 KEEP_DAYS = 30
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]
@@ -192,16 +196,19 @@ def _ensure_gdrive_folder(service) -> str:
     return folder["id"]
 
 
-def _upload_to_gdrive(local_file: Path) -> None:
-    """Upload local_file to the ExpenseTrackerBackups folder on Google Drive."""
+def _upload_to_gdrive(local_file: Path) -> bool:
+    """Upload local_file to the ExpenseTrackerBackups folder on Google Drive.
+
+    Returns True when the file is on Drive, False when Drive is not set up (nothing was uploaded).
+    """
     try:
         from googleapiclient.http import MediaFileUpload
     except ImportError:
-        return
+        return False
 
     service = _get_gdrive_service()
     if not service:
-        return
+        return False
 
     folder_id = _ensure_gdrive_folder(service)
 
@@ -222,6 +229,17 @@ def _upload_to_gdrive(local_file: Path) -> None:
             fields="id",
         ).execute()
         log.info("Google Drive: uploaded %s", local_file.name)
+    return True
+
+
+def _write_success_marker() -> None:
+    """Record the time of a fully successful run (atomically, so the app never reads half a file)."""
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    marker = BACKUP_DIR / SUCCESS_MARKER
+    tmp = marker.with_suffix(".tmp")
+    tmp.write_text(str(datetime.now().timestamp()))
+    tmp.replace(marker)
+    log.info("Success marker written: %s", marker)
 
 
 # ── Auth flow ─────────────────────────────────────────────────────────────────
@@ -281,9 +299,13 @@ def main() -> None:
     _prune_old_backups()
 
     if not args.local:
-        _upload_to_gdrive(local_file)
+        uploaded = [_upload_to_gdrive(local_file)]
         if local_trips_file:
-            _upload_to_gdrive(local_trips_file)
+            uploaded.append(_upload_to_gdrive(local_trips_file))
+        if all(uploaded):
+            _write_success_marker()
+        else:
+            log.warning("Google Drive upload did not happen (is it set up?): no success marker written")
 
     log.info("=== Backup complete ===")
 
