@@ -7,7 +7,8 @@ import dash_bootstrap_components as dbc
 from dash import ALL, Input, Output, State, callback, dcc, html
 
 from expense_tracker_agent.double_submit import is_recent
-from expense_tracker_agent.trip_db import create_trip, delete_trip, fetch_trip, fetch_trips, restore_trip
+from expense_tracker_agent.trip_db import (create_trip, delete_trip, fetch_trip, fetch_trips,
+                                           get_active_trip, restore_trip, set_active_trip)
 
 dash.register_page(__name__, path="/trips", name="Trips")
 
@@ -21,7 +22,9 @@ def _trips_children():
     trips = fetch_trips()
     if not trips:
         return html.P(_EMPTY_TEXT, className="text-muted")
-    return [_trip_card(t) for t in trips]
+    active = get_active_trip()
+    active_id = active["id"] if active else None
+    return [_trip_card(t, active=(t["id"] == active_id)) for t in trips]
 
 
 def _fmt_range(start, end):
@@ -32,28 +35,34 @@ def _fmt_range(start, end):
     return f"{start}  →  {end}"
 
 
-def _trip_card(trip: dict):
+def _trip_card(trip: dict, active: bool = False):
     date_range = _fmt_range(trip["start_date"], trip["end_date"])
     return dbc.Card(
         dbc.CardBody([
             dbc.Row([
                 dbc.Col([
-                    html.H6(trip["name"], className="mb-1 fw-semibold"),
+                    html.H6([trip["name"],
+                             dbc.Badge("Active: Apple Pay goes here", color="success",
+                                       className="ms-2 align-middle")
+                             if active else None], className="mb-1 fw-semibold"),
                     html.Small(date_range, className="text-muted"),
-                ], md=7),
+                ], md=6),
                 dbc.Col([
                     html.Div(f"€{trip['total']:.2f}", className="fw-semibold text-end"),
                     html.Small(f"{trip['count']} expense{'s' if trip['count'] != 1 else ''}",
                                className="text-muted d-block text-end"),
                 ], md=3),
                 dbc.Col([
+                    dbc.Button("End trip" if active else "Set active",
+                               id={"type": "active-trip-btn", "index": trip["id"]},
+                               color="outline-secondary", size="sm", className="me-1"),
                     dbc.Button("Open", id={"type": "open-trip-btn", "index": trip["id"]},
                                size="sm", className="me-1",
                                style={"color": "#e11d48", "borderColor": "#e11d48",
                                       "backgroundColor": "transparent"}),
                     dbc.Button("✕", id={"type": "del-trip-btn", "index": trip["id"]},
                                color="outline-danger", size="sm"),
-                ], md=2, className="d-flex align-items-center justify-content-end"),
+                ], md=3, className="d-flex align-items-center justify-content-end"),
             ], align="center"),
         ]),
         className="mb-3",
@@ -249,4 +258,21 @@ def handle_open(n_clicks_list):
         if trigger["value"]:
             tid = json.loads(trigger["prop_id"].split(".")[0])["index"]
             return f"/trip?id={tid}"
+    return dash.no_update
+
+
+@callback(
+    Output("trips-list", "children", allow_duplicate=True),
+    Input({"type": "active-trip-btn", "index": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def toggle_active_trip(n_clicks_list):
+    """Make a trip the one Apple Pay expenses go to, or end it if it already is."""
+    ctx = dash.callback_context
+    for trigger in ctx.triggered:
+        if trigger["value"]:
+            tid = json.loads(trigger["prop_id"].split(".")[0])["index"]
+            active = get_active_trip()
+            set_active_trip(None if active and active["id"] == tid else tid)
+            return _trips_children()
     return dash.no_update

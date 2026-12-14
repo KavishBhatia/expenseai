@@ -6,6 +6,7 @@ Gemini first, then the backup AI, then the offline rules.
 """
 import hmac
 import logging
+import sqlite3
 import time
 from datetime import date as _date
 from typing import Callable, Mapping, Optional
@@ -14,8 +15,9 @@ from flask import Flask, jsonify, request
 
 from expense_tracker_agent import agent_bridge, fallback
 from expense_tracker_agent.auth import LoginLimiter
-from expense_tracker_agent.db import fetch_expenses, relabel_source
+from expense_tracker_agent.db import delete_expense, fetch_expenses, relabel_source
 from expense_tracker_agent.metrics import METRICS
+from expense_tracker_agent.trip_db import get_active_trip, insert_trip_expense, trip_expense_exists
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +26,8 @@ SOURCE_APPLE_PAY = "apple_pay"
 MIN_TOKEN_LENGTH = 32
 MAX_TEXT_LENGTH = 500
 _GEMINI_SOURCE = "ai_chat"
+# Every source the pipeline can give a row saved for a Shortcut request (Gemini rows are relabelled).
+_PIPELINE_SOURCES = {SOURCE_APPLE_PAY, _GEMINI_SOURCE, fallback.SOURCE_BACKUP_AI, fallback.SOURCE_OFFLINE}
 
 
 class ShortcutConfigError(RuntimeError):
@@ -51,7 +55,42 @@ def add_from_text(text: str, date: Optional[str] = None) -> dict:
     that appear while it runs are this request's.
     """
     with agent_bridge.exclusive():
-        return _add_from_text_exclusive(text, date)
+        before = _max_id()
+        result = _add_from_text_exclusive(text, date)
+        if result["status"] == "added":
+            result = _move_to_active_trip(before, result)
+        return result
+
+
+def _move_to_active_trip(before: int, result: dict) -> dict:
+    """While a trip is active, the rows this request saved go to the trip instead of the main list.
+
+    The rows are soft-deleted from expense.db (so they stay out of the totals) and copied into the
+    trip. Without an active trip nothing changes.
+    """
+    try:
+        trip = get_active_trip()
+    except sqlite3.Error as exc:    # the expense is saved already: keep it in the main list
+        log.warning("Could not read the active trip: %s", type(exc).__name__)
+        return result
+    if trip is None:
+        return result
+    rows = [r for r in fetch_expenses() if r["id"] > before and r["source"] in _PIPELINE_SOURCES]
+    if not rows:
+        return result
+    added = []
+    for row in rows:
+        merchant = row.get("merchant") or None
+        if not trip_expense_exists(trip["id"], row["date"], merchant, row["amount"]):
+            insert_trip_expense(trip["id"], row["amount"], merchant, row["category"],
+                                row.get("description"), row["date"])
+            added.append(row)
+        delete_expense(row["id"])
+    if not added:
+        return {"status": "duplicate",
+                "message": f"Possible duplicate: already in trip {trip['name']}. Nothing was saved."}
+    return {"status": "added",
+            "message": f"Added to trip {trip['name']}: " + "; ".join(_fmt(r) for r in added)}
 
 
 def _add_from_text_exclusive(text: str, date: Optional[str]) -> dict:

@@ -73,7 +73,8 @@ CREATE TABLE trips (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    deleted    INTEGER NOT NULL DEFAULT 0             -- soft delete (undo)
+    deleted    INTEGER NOT NULL DEFAULT 0,            -- soft delete (undo)
+    active     INTEGER NOT NULL DEFAULT 0             -- 1 = Apple Pay expenses go to this trip (at most one)
 );
 
 CREATE TABLE trip_expenses (
@@ -99,3 +100,5 @@ Receipt photo -> Gemini Vision -> editable review + date confirmation (no duplic
     -> insert into expenses.db
     -> dashboard, history and budgets read from the same DB
 ```
+
+While a trip is active, `POST /api/expense` saves the expense in `trip_expenses` and soft-deletes the row that the shared pipeline wrote to `expenses`, so trip spending stays out of the main totals.

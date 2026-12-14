@@ -946,3 +946,33 @@ class TestEditExpenseFlow(BaseTripPageTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestActiveTripToggle(BaseTripPageTest):
+    def _click(self, tid):
+        trigger = {"prop_id": json.dumps({"index": tid, "type": "active-trip-btn"}, separators=(",", ":")) + ".n_clicks",
+                   "value": 1}
+        with patch.object(dash, "callback_context", SimpleNamespace(triggered=[trigger])):
+            return trips_page.toggle_active_trip([1])
+
+    def test_card_shows_badge_and_end_button_only_when_active(self):
+        trip = {"id": 7, "name": "Lisbon", "start_date": None, "end_date": None, "total": 0.0, "count": 0}
+        self.assertNotIn("Active", _text(trips_page._trip_card(trip)))
+        self.assertIn("Set active", _text(trips_page._trip_card(trip)))
+        card = trips_page._trip_card(trip, active=True)
+        self.assertIn("Active", _text(card))
+        self.assertIn("End trip", _text(card))
+
+    def test_click_sets_the_trip_active_and_second_click_ends_it(self):
+        tid = create_trip("Lisbon")
+        self._click(tid)
+        self.assertEqual(trip_db_module.get_active_trip()["id"], tid)
+        self._click(tid)
+        self.assertIsNone(trip_db_module.get_active_trip())
+
+    def test_no_click_changes_nothing(self):
+        tid = create_trip("Lisbon")
+        trigger = {"prop_id": json.dumps({"index": tid, "type": "active-trip-btn"}) + ".n_clicks", "value": None}
+        with patch.object(dash, "callback_context", SimpleNamespace(triggered=[trigger])):
+            trips_page.toggle_active_trip([None])
+        self.assertIsNone(trip_db_module.get_active_trip())

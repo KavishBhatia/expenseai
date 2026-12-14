@@ -39,6 +39,12 @@ Answer: `{"status": "added", "message": "..."}`. Optional `"date": "2026-12-01"`
 
 Saved rows show source `apple_pay` (or the fallback source when Gemini was down).
 
+## Travelling: send expenses to a trip
+
+On the **Trips** page, press **Set active** on a trip. While it is active, every Apple Pay expense is saved in that trip instead of the main list (the same shop, amount and date twice in a trip is reported as `duplicate`). The answer says `Added to trip <name>: ...`, so you can see it worked. Trip expenses stay out of the main totals and the dashboard.
+
+Press **End trip** when you are home; new expenses then go to the main list again. Only one trip can be active, and nothing changes in the Shortcut.
+
 ## 3. Build the Shortcut
 
 In the Shortcuts app: **Automation** tab, **+**, **Transaction** (Wallet), pick your cards, then:
