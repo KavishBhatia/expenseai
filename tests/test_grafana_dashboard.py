@@ -49,7 +49,7 @@ def test_every_metric_in_every_query_is_one_the_app_exposes():
 def test_the_dashboard_covers_what_we_wanted_to_see():
     joined = " ".join(exprs())
     for needle in ("expenseai_chat_replies_total", "expenseai_request_seconds_bucket",
-                   "expenseai_expenses_added_total", "expenseai_duplicate_blocked_total",
+                   "expenseai_expense_rows", "expenseai_duplicate_blocked_total",
                    "expenseai_newest_backup_file_timestamp", 'up{job="expenseai"}'):
         assert needle in joined, needle
 
@@ -81,7 +81,7 @@ def panel_by_title(title):
 
 
 def test_count_tiles_show_zero_when_nothing_happened_yet():
-    for title in ("Expenses added", "Duplicates blocked", "Offline replies", "Apple Pay adds"):
+    for title in ("Duplicates blocked", "Offline replies"):
         expr = panel_by_title(title)["targets"][0]["expr"]
         assert expr.endswith(" or vector(0)"), title
 
@@ -144,9 +144,17 @@ def test_alerts_file_header_uses_the_same_menu_name():
 
 # --- charts: fixed windows, Apple Pay from the Shortcut request counter ---
 
-def test_apple_pay_tile_counts_shortcut_requests_that_were_added():
+def test_apple_pay_tile_counts_saved_apple_pay_rows():
     expr = panel_by_title("Apple Pay adds")["targets"][0]["expr"]
-    assert 'expenseai_shortcut_requests_total{status="added"}' in expr
+    assert 'expenseai_expense_rows{source="apple_pay"}' in expr
+    assert "increase(" not in expr and "$__range" in expr
+
+
+def test_expenses_added_tile_is_exact_not_extrapolated():
+    expr = panel_by_title("Expenses added")["targets"][0]["expr"]
+    assert "max_over_time(expenseai_expense_rows[$__range])" in expr
+    assert "min_over_time(expenseai_expense_rows[$__range])" in expr
+    assert "increase(" not in expr and "rate(" not in expr
 
 
 def test_a_panel_shows_shortcut_requests_by_outcome_including_failures():
@@ -156,9 +164,18 @@ def test_a_panel_shows_shortcut_requests_by_outcome_including_failures():
     assert "status" in p["targets"][0]["legendFormat"]
 
 
-def test_bar_charts_use_fixed_windows_and_say_they_are_approximate():
-    for title in ("Expenses added by source", "Requests by route",
-                  "Apple Pay Shortcut requests by outcome"):
+def test_by_source_chart_is_exact_from_saved_rows():
+    p = panel_by_title("Expenses added by source")
+    expr = p["targets"][0]["expr"]
+    assert expr.count("expenseai_expense_rows") == 2 and "offset $__interval" in expr
+    assert "increase(" not in expr and not expr.startswith("round(")
+    assert p["interval"] == "5m"
+    assert "approximate" not in p["description"].lower()
+    assert "saved rows" in p["description"].lower()
+
+
+def test_request_charts_still_use_fixed_windows_and_say_they_are_approximate():
+    for title in ("Requests by route", "Apple Pay Shortcut requests by outcome"):
         p = panel_by_title(title)
         expr = p["targets"][0]["expr"]
         assert "[$__interval]" in expr and "$__rate_interval" not in expr, title
@@ -168,6 +185,13 @@ def test_bar_charts_use_fixed_windows_and_say_they_are_approximate():
 
 
 def test_apple_pay_tile_and_outcome_panel_explain_their_limits():
-    assert "since" in panel_by_title("Apple Pay adds")["description"].lower()
+    assert "marked apple_pay" in panel_by_title("Apple Pay adds")["description"].lower()
     outcome = panel_by_title("Apple Pay Shortcut requests by outcome")["description"].lower()
     assert "scanner" in outcome
+
+
+def test_guide_and_readme_say_expense_totals_come_from_the_database():
+    guide = (ROOT / "docs" / "deploy-oracle.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+    assert "from the database" in guide
+    assert "from the database" in readme
