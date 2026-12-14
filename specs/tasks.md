@@ -94,7 +94,8 @@
 - [x] Real Apple Pay payments (Edeka, Netto) saved through the Shortcut with the merchant popup; working setup in `docs/ios-shortcut.md`
 - [ ] Check once that `at` between amount and a NEW shop name saves the merchant (the two real payments were known shops)
 - [x] Backup alert: `scripts/backup_db.py` writes `last_success.txt` only after local copies and Drive uploads worked; the app exposes it as `expenseai_last_backup_success_timestamp`; the rule `ExpenseAIBackupMissing` emails when it is older than 26 hours (a deploy's safety copy or `--local` run cannot hide a failed upload)
-- [ ] After deploying the backup alert: run the backup once by hand so the marker exists, import the alerts file again in Grafana, and check the new rule shows Normal
+- [x] After deploying the backup alert: ran the backup once by hand so the marker exists, imported the alerts file again in Grafana, and the new rule shows Normal (2026-12-14)
+- [ ] Optional: prove the backup alert emails, for example by lowering the 93600 threshold in the rule for a few minutes, then putting it back
 - [ ] Renew the Grafana access token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` on the server
 - [ ] Consider a shorter alert wait (5 instead of 10 minutes) if 15 minutes to an email is too slow
 
