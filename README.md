@@ -1,7 +1,7 @@
 # ExpenseAI
 
 [![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/expenseai/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/expenseai/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-1503%20passed-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1513%20passed-brightgreen?style=flat-square)
 <!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -39,7 +39,7 @@ It runs on your laptop, or on a small server behind a login so you can add expen
 | **Import CSV** | Upload a CSV (UTF-8 or German Excel, comma or semicolon), auto-detect columns (DD/MM/YYYY, amounts like 1.234,50), preview, then import. Invalid rows are listed with the reason. **Re-categorise all** asks for confirmation and never overwrites real categories when Gemini fails. |
 | **Scan Receipt** | Upload a receipt photo; Gemini Vision extracts merchant, total and line items (including discount lines) into an editable table before saving. |
 | **History** | Search (behind a magnifier icon on phones), per-category averages, edit and delete. **Export CSV** opens cleanly in Excel and Sheets (formula-looking text is quoted, UTF-8 BOM for umlauts and €). A notice offers to re-check expenses saved while Gemini was down. |
-| **Trips** | A separate ledger per trip: add by hand or import CSV, edit, duplicate detection, daily chart, undo on delete. Re-importing the same file does not double rows. |
+| **Trips** | A separate ledger per trip: add by hand or import CSV, edit, duplicate detection, daily chart, undo on delete. Re-importing the same file does not double rows. Mark one trip **active** and Apple Pay expenses go to it until you end the trip. |
 | **Budgets** | A monthly limit per category, with progress bars and alerts on the Dashboard. |
 | **Recurring** | Rent, subscriptions and insurance are added automatically every week, month or year, with catch-up after downtime. Shows the normalised monthly cost next to real spending. Pause, resume, edit or end any time. |
 | **Backup** | Nightly backup of both databases, locally and to Google Drive. |

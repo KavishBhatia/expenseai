@@ -43,6 +43,10 @@ def init_trip_db() -> None:
             columns = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]
             if "deleted" not in columns:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+        # Migration: the trip that Apple Pay expenses go to (at most one trip is active).
+        columns = [r[1] for r in con.execute("PRAGMA table_info(trips)")]
+        if "active" not in columns:
+            con.execute("ALTER TABLE trips ADD COLUMN active INTEGER NOT NULL DEFAULT 0")
 
 
 def create_trip(name: str) -> int:
@@ -154,6 +158,23 @@ def trip_expense_exists(trip_id: int, date: str, merchant: str | None, amount: f
     if not merchant and not match_missing_merchant:
         return False
     return count_trip_expenses(trip_id, date, merchant, amount) > 0
+
+
+def set_active_trip(trip_id: int | None) -> None:
+    """Make `trip_id` the one trip that Apple Pay expenses go to; None ends it (no active trip)."""
+    with _conn() as con:
+        con.execute("UPDATE trips SET active = 0")
+        if trip_id is not None:
+            con.execute("UPDATE trips SET active = 1 WHERE id = ? AND deleted = 0", (trip_id,))
+
+
+def get_active_trip() -> dict | None:
+    """The active trip as {"id", "name"}, or None. A deleted trip is never active."""
+    with _conn() as con:
+        row = con.execute(
+            "SELECT id, name FROM trips WHERE active = 1 AND deleted = 0 ORDER BY id LIMIT 1"
+        ).fetchone()
+    return {"id": row[0], "name": row[1]} if row else None
 
 
 def delete_trip(trip_id: int) -> None:

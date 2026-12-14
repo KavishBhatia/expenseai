@@ -338,3 +338,76 @@ class TestNoAgentTextLeaks:
             result = shortcut.add_from_text("4.80 Edeka")
         assert result["status"] == "duplicate"
         assert "Rewe" not in result["message"]
+
+
+class TestActiveTrip:
+    """While a trip is active, Apple Pay expenses go to the trip and stay out of expense.db."""
+
+    @pytest.fixture(autouse=True)
+    def trips(self):
+        from expense_tracker_agent import trip_db
+        trip_db.init_trip_db()
+        with trip_db._conn() as con:
+            con.execute("DELETE FROM trip_expenses")
+            con.execute("DELETE FROM trips")
+        yield trip_db
+        trip_db.set_active_trip(None)
+
+    def test_expense_goes_to_the_active_trip(self, trips):
+        trip_id = trips.create_trip("Lisbon")
+        trips.set_active_trip(trip_id)
+        with patch("expense_tracker_agent.agent_bridge.chat_once", gemini_adds(date="2026-12-01")):
+            result = shortcut.add_from_text("4.80 Edeka milk")
+        assert result["status"] == "added"
+        assert "Lisbon" in result["message"]
+        assert rows() == []
+        saved = trips.fetch_trip_expenses(trip_id)
+        assert [(e["amount"], e["merchant"], e["date"]) for e in saved] == [(4.8, "Edeka", "2026-12-01")]
+
+    def test_without_an_active_trip_nothing_changes(self, trips):
+        trips.create_trip("Lisbon")
+        with patch("expense_tracker_agent.agent_bridge.chat_once", gemini_adds()):
+            result = shortcut.add_from_text("4.80 Edeka milk")
+        assert result["status"] == "added" and "trip" not in result["message"].lower()
+        assert len(rows()) == 1
+
+    def test_ending_the_trip_sends_expenses_back_to_the_main_list(self, trips):
+        trips.set_active_trip(trips.create_trip("Lisbon"))
+        trips.set_active_trip(None)
+        with patch("expense_tracker_agent.agent_bridge.chat_once", gemini_adds()):
+            shortcut.add_from_text("4.80 Edeka milk")
+        assert len(rows()) == 1
+
+    def test_a_deleted_active_trip_is_ignored(self, trips):
+        trip_id = trips.create_trip("Lisbon")
+        trips.set_active_trip(trip_id)
+        trips.delete_trip(trip_id)
+        assert trips.get_active_trip() is None
+        with patch("expense_tracker_agent.agent_bridge.chat_once", gemini_adds()):
+            shortcut.add_from_text("4.80 Edeka milk")
+        assert len(rows()) == 1
+
+    def test_only_one_trip_is_active(self, trips):
+        first, second = trips.create_trip("A"), trips.create_trip("B")
+        trips.set_active_trip(first)
+        trips.set_active_trip(second)
+        assert trips.get_active_trip()["name"] == "B"
+
+    def test_duplicate_in_the_trip_is_not_saved_twice(self, trips):
+        trip_id = trips.create_trip("Lisbon")
+        trips.set_active_trip(trip_id)
+        for _ in range(2):
+            with patch("expense_tracker_agent.agent_bridge.chat_once", gemini_adds(date="2026-12-01")):
+                result = shortcut.add_from_text("4.80 Edeka milk")
+        assert result["status"] == "duplicate"
+        assert len(trips.fetch_trip_expenses(trip_id)) == 1
+        assert rows() == []
+
+    def test_fallback_path_also_goes_to_the_trip(self, trips):
+        trip_id = trips.create_trip("Lisbon")
+        trips.set_active_trip(trip_id)
+        with patch("expense_tracker_agent.agent_bridge.chat_once", side_effect=RuntimeError("down")):
+            result = shortcut.add_from_text("4.80 at Edeka")
+        assert result["status"] == "added" and "Lisbon" in result["message"]
+        assert rows() == []
+        assert len(trips.fetch_trip_expenses(trip_id)) == 1
