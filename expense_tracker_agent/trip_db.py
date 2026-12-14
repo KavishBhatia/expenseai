@@ -177,6 +177,13 @@ def get_active_trip() -> dict | None:
     return {"id": row[0], "name": row[1]} if row else None
 
 
+def count_all_trip_expense_rows() -> int:
+    """Every saved trip expense, deleted ones and those of deleted trips too. Used by /metrics:
+    like the main rows count, it comes from the database, so a restart does not reset it."""
+    with _conn() as con:
+        return con.execute("SELECT COUNT(*) FROM trip_expenses").fetchone()[0]
+
+
 def delete_trip(trip_id: int) -> None:
     """Hide a trip together with its expenses (soft delete; restore_trip brings it all back).
 

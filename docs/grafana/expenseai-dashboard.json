@@ -461,7 +461,7 @@
       "gridPos": {
         "x": 8,
         "y": 4,
-        "w": 16,
+        "w": 12,
         "h": 8
       },
       "targets": [
@@ -473,6 +473,15 @@
           },
           "expr": "sum by (source) (expenseai_expense_rows) - sum by (source) (expenseai_expense_rows offset $__interval)",
           "legendFormat": "{{source}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(expenseai_trip_expense_rows) - sum(expenseai_trip_expense_rows offset $__interval)",
+          "legendFormat": "trip"
         }
       ],
       "options": {
@@ -646,6 +655,63 @@
               "mode": "normal"
             }
           }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Trip expenses added",
+      "description": "Trip expenses saved in the selected time range (Apple Pay while a trip is active, manual entry and CSV import). Exact: counted from the saved rows in trips.db. Apple Pay trip expenses also count in the per-source panels above.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max_over_time(expenseai_trip_expense_rows[$__range]) - min_over_time(expenseai_trip_expense_rows[$__range])",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
         },
         "overrides": []
       }

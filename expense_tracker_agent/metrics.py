@@ -78,6 +78,22 @@ class _ExpenseRowsCollector:
         yield gauge
 
 
+class _TripRowsCollector:
+    """Saved trip expenses (one total, no trip names), read from trips.db at scrape time."""
+
+    def collect(self):
+        from expense_tracker_agent import trip_db   # late, like the rows collector above
+        try:
+            count = trip_db.count_all_trip_expense_rows()
+        except Exception:                           # a locked or missing database must not break the scrape
+            log.exception("metrics: could not count saved trip rows")
+            return
+        gauge = GaugeMetricFamily("expenseai_trip_expense_rows",
+                                  "Saved trip expenses, including deleted ones (the database total)")
+        gauge.add_metric([], count)
+        yield gauge
+
+
 class Metrics:
     def __init__(self, registry: CollectorRegistry, backup_dir):
         self.registry = registry
@@ -94,6 +110,7 @@ class Metrics:
         self._ai_chat_as: Optional[str] = None
         registry.register(_BackupCollector(backup_dir))
         registry.register(_ExpenseRowsCollector())
+        registry.register(_TripRowsCollector())
         self._start_at_zero()
 
     def _start_at_zero(self) -> None:
