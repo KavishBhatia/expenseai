@@ -388,5 +388,82 @@ class TestMain(BackupTestCase):
         prune.assert_called_once()
 
 
+class TestSuccessMarker(BackupTestCase):
+    """The marker says "the whole nightly run worked": local copies AND the Drive uploads."""
+
+    def _run_main(self, *argv):
+        with patch.object(sys, "argv", ["backup_db.py", *argv]):
+            backup.main()
+
+    @property
+    def marker(self) -> Path:
+        return self.backup_dir / backup.SUCCESS_MARKER
+
+    def test_full_run_writes_the_marker_with_the_current_time(self):
+        _make_db(self.db)
+        _make_db(self.trips_db)
+        before = datetime.now().timestamp()
+        with patch.object(backup, "_upload_to_gdrive", return_value=True):
+            self._run_main()
+        self.assertTrue(self.marker.exists())
+        self.assertGreaterEqual(float(self.marker.read_text()), before - 1)
+        self.assertLessEqual(float(self.marker.read_text()), datetime.now().timestamp() + 1)
+
+    def test_local_only_run_never_writes_it(self):
+        _make_db(self.db)
+        with patch.object(backup, "_upload_to_gdrive", return_value=True):
+            self._run_main("--local")
+        self.assertFalse(self.marker.exists())
+
+    def test_drive_not_set_up_means_no_marker(self):
+        _make_db(self.db)
+        with patch.object(backup, "_upload_to_gdrive", return_value=False):
+            self._run_main()
+        self.assertFalse(self.marker.exists())
+
+    def test_a_failed_trips_upload_means_no_marker(self):
+        _make_db(self.db)
+        _make_db(self.trips_db)
+        with patch.object(backup, "_upload_to_gdrive", side_effect=[True, False]):
+            self._run_main()
+        self.assertFalse(self.marker.exists())
+
+    def test_an_upload_error_means_no_marker_and_the_error_is_not_hidden(self):
+        _make_db(self.db)
+        with patch.object(backup, "_upload_to_gdrive", side_effect=RuntimeError("quota")):
+            with self.assertRaises(RuntimeError):
+                self._run_main()
+        self.assertFalse(self.marker.exists())
+
+    def test_a_failed_run_leaves_the_old_marker_alone(self):
+        _make_db(self.db)
+        self.backup_dir.mkdir()
+        self.marker.write_text("1000.0")
+        with patch.object(backup, "_upload_to_gdrive", return_value=False):
+            self._run_main()
+        self.assertEqual(self.marker.read_text(), "1000.0")
+
+    def test_the_marker_is_not_pruned_or_mistaken_for_a_backup(self):
+        self.backup_dir.mkdir()
+        self.marker.write_text("1000.0")
+        backup._prune_old_backups()
+        self.assertTrue(self.marker.exists())
+
+    def test_script_and_app_use_the_same_marker_name(self):
+        from expense_tracker_agent import paths
+        self.assertEqual(backup.SUCCESS_MARKER, paths.BACKUP_SUCCESS_MARKER)
+
+    def test_upload_reports_whether_it_uploaded(self):
+        local = self.tmp / "expenses_2026-01-01.db"
+        _make_db(local)
+        with patch.object(backup, "_get_gdrive_service", return_value=None):
+            self.assertFalse(backup._upload_to_gdrive(local))
+        service = MagicMock()
+        service.files.return_value.list.return_value.execute.return_value = {"files": []}
+        with patch.object(backup, "_get_gdrive_service", return_value=service), \
+             patch.object(backup, "_ensure_gdrive_folder", return_value="folder-1"):
+            self.assertTrue(backup._upload_to_gdrive(local))
+
+
 if __name__ == "__main__":
     unittest.main()

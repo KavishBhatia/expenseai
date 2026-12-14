@@ -15,3 +15,14 @@ groups:
         annotations:
           summary: "ExpenseAI metrics have been missing for 10 minutes"
           description: "Either the app is down or the Alloy container stopped. Check: docker compose ps, docker compose logs alloy --tail 20, and the live site."
+      - alert: ExpenseAIBackupMissing
+        # The marker time only moves when a whole nightly run worked: local copies AND the Drive upload.
+        # 93600 s = 26 hours: the backup runs at 02:00, so a healthy one is never older than about 24 hours.
+        # A value of 0 (no successful run since the marker was introduced) fires too.
+        expr: time() - expenseai_last_backup_success_timestamp > 93600
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No successful ExpenseAI backup for over 26 hours"
+          description: "The nightly backup did not finish, or did not reach Google Drive. Check: tail ~/backup-cron.log, and run it by hand: docker compose exec -T app uv run --no-sync python scripts/backup_db.py"

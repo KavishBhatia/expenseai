@@ -198,6 +198,12 @@ crontab -l                                 # confirm it is listed
 
 Next morning: `tail ~/backup-cron.log` and `ls ~/AI_agent_expense_tracker/data/backups`. The app's **Backup** page shows the last local and Drive backups from the same folder and log.
 
+**Backup alert.** After a run in which the local copies and the Google Drive uploads all worked, the script writes the time to `data/backups/last_success.txt`. The app reports it as `expenseai_last_backup_success_timestamp`, and the Grafana rule `ExpenseAIBackupMissing` (in `docs/grafana/expenseai-alerts.yaml`, see section on metrics) emails you when it is older than 26 hours. Silence means healthy. Things to know:
+
+- A run with `--local`, a deploy's safety copy, or a run where Drive is not set up does **not** write the marker, so none of them can hide a broken Drive upload.
+- Right after the first deploy with this feature there is no marker, so the alert fires after 15 minutes. Run the backup once by hand (the `docker compose exec` command above, without `--local`) and the marker appears; the alert then clears by itself.
+- If the nightly run stops, the alert needs up to 26 hours plus 15 minutes to arrive. That is the price of not alerting on a slow night.
+
 ## 8. Restore from a backup
 
 Do this once on purpose before you rely on it. Replace `<date>` below with a real date such as `2026-12-08` (typing `<date>` literally makes the commands fail and nothing is restored).
@@ -342,7 +348,7 @@ A small Grafana Alloy container scrapes `/metrics` every minute and sends it to 
 
 Dashboard: in Grafana choose **Dashboards → New → Import**, upload `docs/grafana/expenseai-dashboard.json`, pick your Prometheus data source (the one ending in `-prom`) and import. It shows whether the scrape is up, the backup age, which model answered, request times and where expenses come from. Importing it again later replaces it (the file has a fixed id).
 
-Alert by email: in Grafana choose **Alerts & IRM → Alerting → Alert rules → More → Import alert rules**, upload `docs/grafana/expenseai-alerts.yaml`, pick the same Prometheus data source and a folder (for example `ExpenseAI`). The rule can arrive **paused**: open it, use **Resume**, and after a minute or two check that it shows **Normal** (green). The rule `ExpenseAIScrapeDown` fires when the metrics are down or missing for 10 minutes, which covers both the app and Alloy stopping. It sends its message to the **contact point** of your notification policy (Alerts & IRM → Contact points). Grafana Cloud's default one emails the account address; check it there and use **Test** to see the email arrive. If the import option is missing, create the rule by hand with the expression and the 10 minute "for" from the file.
+Alert by email: in Grafana choose **Alerts & IRM → Alerting → Alert rules → More → Import alert rules**, upload `docs/grafana/expenseai-alerts.yaml`, pick the same Prometheus data source and a folder (for example `ExpenseAI`). The rule can arrive **paused**: open it, use **Resume**, and after a minute or two check that it shows **Normal** (green). The rule `ExpenseAIScrapeDown` fires when the metrics are down or missing for 10 minutes, which covers both the app and Alloy stopping. The second rule, `ExpenseAIBackupMissing`, fires when no nightly backup has fully succeeded for 26 hours (see section 7, "Backup alert"). Both send their message to the **contact point** of your notification policy (Alerts & IRM → Contact points). Grafana Cloud's default one emails the account address; check it there and use **Test** to see the email arrive. If the import option is missing, create the rule by hand with the expression and the 10 minute "for" from the file.
 
 Renew the token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` and run `docker compose up -d`.
 

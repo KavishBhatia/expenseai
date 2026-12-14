@@ -218,3 +218,17 @@ def test_panels_do_not_overlap():
             apart = (a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"]
                      or a["y"] + a["h"] <= b["y"] or b["y"] + b["h"] <= a["y"])
             assert apart, (a_id, b_id)
+
+
+def test_backup_alert_fires_when_the_last_success_is_older_than_a_night_plus_slack():
+    r = rule("ExpenseAIBackupMissing")
+    assert "expenseai_last_backup_success_timestamp" in r["expr"]
+    assert "time() -" in r["expr"] and "> 93600" in r["expr"]        # 26 hours
+    assert r["for"] in ("15m", "30m")
+    assert r["labels"]["severity"] == "critical"
+    assert "backup_db.py" in r["annotations"]["description"]
+
+
+def test_backup_alert_does_not_use_the_plain_backup_file_time():
+    # A deploy's safety copy and a failed Drive upload both leave a fresh file behind.
+    assert "newest_backup_file" not in rule("ExpenseAIBackupMissing")["expr"]
