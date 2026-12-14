@@ -300,6 +300,8 @@ def test_the_first_event_goes_from_zero_to_one(m, reg):
 
 
 def test_series_count_matches_the_label_lists_so_a_new_label_shows_up_here(m, reg):
+    from expense_tracker_agent import trip_db
+    trip_db.init_trip_db()                                       # the trip gauge needs the table
     buckets = len(metrics.Histogram.DEFAULT_BUCKETS)             # already includes the +Inf bucket
     per_counter = 2                                              # the value and its _created time
     expected = (len(metrics.PROVIDERS) * per_counter
@@ -308,7 +310,8 @@ def test_series_count_matches_the_label_lists_so_a_new_label_shows_up_here(m, re
                 + per_counter                                    # duplicates
                 + len(metrics.ROUTES) * (buckets + 3)            # buckets, count, sum, _created
                 + 1                                              # newest backup file time
-                + len(metrics.SOURCES) + 1)                      # saved rows per source (and 'other')
+                + len(metrics.SOURCES) + 1                       # saved rows per source (and 'other')
+                + 1)                                             # saved trip rows
     assert sum(len(f.samples) for f in reg.collect()) == expected
 
 
@@ -448,3 +451,37 @@ def test_a_database_error_leaves_the_rows_gauge_out_and_the_scrape_working(m, re
 def test_metrics_endpoint_serves_the_rows_gauge(m):
     body = client(m).get("/metrics").data
     assert b'expenseai_expense_rows{source="apple_pay"}' in body
+
+
+# --- saved trip expenses: one total from trips.db, no trip names ---
+
+def _trip_rows(registry):
+    return registry.get_sample_value("expenseai_trip_expense_rows")
+
+
+def test_trip_rows_gauge_counts_every_trip_expense_including_deleted_ones(m, reg):
+    from expense_tracker_agent import trip_db
+    trip_db.init_trip_db()
+    before = _trip_rows(reg)
+    trip = trip_db.create_trip("Metrics trip")
+    first = trip_db.insert_trip_expense(trip, 2.0, "Cafe", "Food & Dining", None, "2026-02-05")
+    trip_db.insert_trip_expense(trip, 3.0, "Bus", "Transport", None, "2026-02-05")
+    trip_db.delete_trip_expense(first)
+    trip_db.delete_trip(trip)
+    assert _trip_rows(reg) == before + 2
+
+
+def test_trip_rows_gauge_has_no_trip_names(m, reg):
+    families = {f.name: f for f in reg.collect()}
+    assert all(not s.labels for s in families["expenseai_trip_expense_rows"].samples)
+
+
+def test_a_trips_database_error_leaves_the_trip_gauge_out_and_the_scrape_working(m, reg):
+    with patch("expense_tracker_agent.trip_db.count_all_trip_expense_rows", side_effect=RuntimeError("locked")):
+        families = {f.name for f in reg.collect()}
+    assert "expenseai_trip_expense_rows" not in families
+    assert "expenseai_expense_rows" in families
+
+
+def test_metrics_endpoint_serves_the_trip_gauge(m):
+    assert b"expenseai_trip_expense_rows " in client(m).get("/metrics").data

@@ -195,3 +195,26 @@ def test_guide_and_readme_say_expense_totals_come_from_the_database():
     readme = (ROOT / "README.md").read_text()
     assert "from the database" in guide
     assert "from the database" in readme
+
+
+def test_trip_tile_counts_saved_trip_rows_exactly():
+    expr = panel_by_title("Trip expenses added")["targets"][0]["expr"]
+    assert "max_over_time(expenseai_trip_expense_rows[$__range])" in expr
+    assert "min_over_time(expenseai_trip_expense_rows[$__range])" in expr
+    assert "increase(" not in expr and "rate(" not in expr
+
+
+def test_by_source_chart_also_shows_trip_expenses_as_their_own_series():
+    p = panel_by_title("Expenses added by source")
+    trip = [t for t in p["targets"] if "expenseai_trip_expense_rows" in t["expr"]]
+    assert len(trip) == 1 and trip[0]["legendFormat"] == "trip"
+    assert "offset $__interval" in trip[0]["expr"]
+
+
+def test_panels_do_not_overlap():
+    boxes = [(p["id"], p["gridPos"]) for p in PANELS]
+    for i, (a_id, a) in enumerate(boxes):
+        for b_id, b in boxes[i + 1:]:
+            apart = (a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"]
+                     or a["y"] + a["h"] <= b["y"] or b["y"] + b["h"] <= a["y"])
+            assert apart, (a_id, b_id)
