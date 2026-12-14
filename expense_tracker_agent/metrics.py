@@ -54,6 +54,30 @@ class _BackupCollector:
         yield gauge
 
 
+class _ExpenseRowsCollector:
+    """Saved rows per source, read from the database at scrape time.
+
+    A counter in memory starts again at every restart and Prometheus has to estimate around it.
+    This number comes from the database, so the dashboard can subtract it exactly."""
+
+    def collect(self):
+        from expense_tracker_agent import db        # late: db imports this module
+        try:
+            counts = db.expense_rows_by_source()
+        except Exception:                           # a locked or missing database must not break the scrape
+            log.exception("metrics: could not count saved rows")
+            return
+        gauge = GaugeMetricFamily("expenseai_expense_rows",
+                                  "Saved expenses per source, including deleted ones (the database total)",
+                                  labels=["source"])
+        merged = {source: 0 for source in SOURCES + ("other",)}
+        for source, n in counts.items():
+            merged[source if source in SOURCES else "other"] += n
+        for source, n in merged.items():
+            gauge.add_metric([source], n)
+        yield gauge
+
+
 class Metrics:
     def __init__(self, registry: CollectorRegistry, backup_dir):
         self.registry = registry
@@ -69,6 +93,7 @@ class Metrics:
                                  ["status"], registry=registry)
         self._ai_chat_as: Optional[str] = None
         registry.register(_BackupCollector(backup_dir))
+        registry.register(_ExpenseRowsCollector())
         self._start_at_zero()
 
     def _start_at_zero(self) -> None:

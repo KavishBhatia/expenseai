@@ -169,7 +169,7 @@
       "id": 3,
       "type": "stat",
       "title": "Expenses added",
-      "description": "Expenses saved in the selected time range (all sources).",
+      "description": "Expenses saved in the selected time range, all sources. Exact: counted from the saved rows in the database, so deploys and restarts do not change it.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -187,7 +187,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_expenses_added_total[$__range])) or vector(0)",
+          "expr": "sum(max_over_time(expenseai_expense_rows[$__range]) - min_over_time(expenseai_expense_rows[$__range]))",
           "instant": true
         }
       ],
@@ -344,7 +344,7 @@
       "id": 6,
       "type": "stat",
       "title": "Apple Pay adds",
-      "description": "Apple Pay Shortcut requests that saved an expense in the selected time range. Counted since the metrics update (earlier Apple Pay expenses are not included, so the by-source chart may show more over long ranges).",
+      "description": "Expenses marked apple_pay that were saved in the selected time range. Exact: counted from the saved rows. An Apple Pay payment that Gemini and Groq could not read is saved by the offline rules and is not included (see the Shortcut outcome panel).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -362,7 +362,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_shortcut_requests_total{status=\"added\"}[$__range])) or vector(0)",
+          "expr": "sum(max_over_time(expenseai_expense_rows{source=\"apple_pay\"}[$__range]) - min_over_time(expenseai_expense_rows{source=\"apple_pay\"}[$__range]))",
           "instant": true
         }
       ],
@@ -453,7 +453,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Expenses added by source",
-      "description": "How expenses arrive: chat, Apple Pay, CSV import, receipt scan, recurring, manual. Bars use fixed 5-minute windows and are approximate; the tiles above are the exact totals.",
+      "description": "How expenses arrive: chat, Apple Pay, CSV import, receipt scan, recurring, manual. Exact for each 5-minute window: the change in saved rows per source. A row that changes its source afterwards (for example after Re-check with Gemini) moves from one source to the other.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -471,7 +471,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "round(sum by (source) (increase(expenseai_expenses_added_total[$__interval])))",
+          "expr": "sum by (source) (expenseai_expense_rows) - sum by (source) (expenseai_expense_rows offset $__interval)",
           "legendFormat": "{{source}}"
         }
       ],

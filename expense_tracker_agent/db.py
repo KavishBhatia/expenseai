@@ -465,6 +465,14 @@ def fetch_expenses_by_source(sources) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def expense_rows_by_source() -> dict[str, int]:
+    """Every saved row (deleted ones too) per `source`. Used by /metrics: unlike a counter in memory,
+    it does not reset when the app restarts, so the dashboard can show exact numbers."""
+    with _conn() as conn:
+        rows = conn.execute("SELECT source, COUNT(*) AS n FROM expenses GROUP BY source").fetchall()
+    return {(r["source"] or "other"): r["n"] for r in rows}
+
+
 def count_expenses_by_source(sources) -> int:
     sources = tuple(sources)
     if not sources:

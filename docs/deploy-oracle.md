@@ -315,7 +315,7 @@ What changed: `APP_ENV=production` is now set by `docker-compose.yml` itself, so
 
 ## Metrics (optional)
 
-The app serves Prometheus metrics at `GET /metrics`: replies by model (`gemini`, `groq`, `offline`), request time for chat and `/api/expense`, expenses added by source, Apple Pay Shortcut requests by outcome (added, duplicate, error, wrong token, bad request, locked), blocked duplicates and the time of the newest expenses backup file.
+The app serves Prometheus metrics at `GET /metrics`: replies by model (`gemini`, `groq`, `offline`), request time for chat and `/api/expense`, saved expenses per source (exact: counted from the database, so restarts and deploys do not change them), Apple Pay Shortcut requests by outcome (added, duplicate, error, wrong token, bad request, locked), blocked duplicates and the time of the newest expenses backup file.
 
 - It is for a local scraper only. A request that came through Caddy (it carries `X-Forwarded-For`) gets 404, and the Caddyfile also answers 404 for `/metrics`. Check from outside: `curl -i https://<your-domain>/metrics` must say 404.
 - Optional extra lock: set `METRICS_TOKEN` (at least 32 characters, made with `scripts/make_token.py`) in the server's `.env`. The scraper then must send it as a `Bearer` token, otherwise `/metrics` answers 401. Paste it on the server only, never in chat.

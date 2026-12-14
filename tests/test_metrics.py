@@ -307,7 +307,8 @@ def test_series_count_matches_the_label_lists_so_a_new_label_shows_up_here(m, re
                 + len(metrics.SHORTCUT_STATUSES) * per_counter
                 + per_counter                                    # duplicates
                 + len(metrics.ROUTES) * (buckets + 3)            # buckets, count, sum, _created
-                + 1)                                             # newest backup file time
+                + 1                                              # newest backup file time
+                + len(metrics.SOURCES) + 1)                      # saved rows per source (and 'other')
     assert sum(len(f.samples) for f in reg.collect()) == expected
 
 
@@ -394,3 +395,56 @@ def test_shortcut_counts_an_invalid_date_and_an_empty_text_as_bad_requests():
     assert post(c, json={"text": "1 x", "date": "not-a-date"}).status_code == 400
     assert post(c, json={"text": "   "}).status_code == 400
     assert shortcut_count("bad_request") == before + 2
+
+
+# --- saved rows per source, read from the database at scrape time ---
+
+def _rows(registry, source):
+    return registry.get_sample_value("expenseai_expense_rows", {"source": source})
+
+
+def test_db_counts_every_saved_row_by_source_including_deleted_ones():
+    before = db.expense_rows_by_source()
+    first = db.insert_expense(1.0, "Other", "rows test a", date="2026-02-01", source="csv_import")
+    db.insert_expense(2.0, "Other", "rows test b", date="2026-02-01", source="csv_import")
+    db.delete_expense(first)
+    after = db.expense_rows_by_source()
+    assert after.get("csv_import", 0) == before.get("csv_import", 0) + 2     # a deleted row was still added
+
+
+def test_rows_gauge_has_every_known_source_even_when_empty(m, reg):
+    families = {f.name: f for f in reg.collect()}
+    assert "expenseai_expense_rows" in families
+    seen = {s.labels["source"] for s in families["expenseai_expense_rows"].samples}
+    assert seen == set(metrics.SOURCES) | {"other"}
+
+
+def test_rows_gauge_matches_the_database(m, reg):
+    before = _rows(reg, "receipt_scan")
+    db.insert_expense(3.0, "Other", "rows gauge", date="2026-02-02", source="receipt_scan")
+    assert _rows(reg, "receipt_scan") == before + 1
+
+
+def test_rows_with_an_unknown_source_are_counted_as_other(m, reg):
+    before = _rows(reg, "other")
+    db.insert_expense(4.0, "Other", "rows unknown", date="2026-02-03", source="something_new")
+    assert _rows(reg, "other") == before + 1
+
+
+def test_rows_gauge_is_not_changed_by_a_restart(tmp_path):
+    db.insert_expense(5.0, "Other", "rows restart", date="2026-02-04", source="manual")
+    first = metrics.Metrics(CollectorRegistry(), backup_dir=tmp_path)
+    second = metrics.Metrics(CollectorRegistry(), backup_dir=tmp_path)    # a fresh process
+    assert _rows(first.registry, "manual") == _rows(second.registry, "manual") > 0
+
+
+def test_a_database_error_leaves_the_rows_gauge_out_and_the_scrape_working(m, reg):
+    with patch("expense_tracker_agent.db.expense_rows_by_source", side_effect=RuntimeError("locked")):
+        families = {f.name for f in reg.collect()}
+    assert "expenseai_expense_rows" not in families
+    assert "expenseai_newest_backup_file_timestamp" in families
+
+
+def test_metrics_endpoint_serves_the_rows_gauge(m):
+    body = client(m).get("/metrics").data
+    assert b'expenseai_expense_rows{source="apple_pay"}' in body
