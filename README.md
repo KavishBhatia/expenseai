@@ -157,7 +157,7 @@ expenseai/
 │   ├── images/                 # Screenshots shown in this README
 │   └── linkedin/               # LinkedIn drafts and images (local only, not in git)
 ├── specs/                      # Plan, spec, data model, tool contracts, research, tasks
-├── tests/                      # ~1,490 tests
+├── tests/                      # ~1,540 tests
 ├── Dockerfile  docker-compose.yml  Caddyfile
 ├── alloy/config.alloy          # Optional Grafana Alloy agent that sends /metrics to Grafana Cloud
 ├── .github/workflows/ci.yml    # tests on every PR, deploy after a merge to main
@@ -172,4 +172,4 @@ The suite uses temporary databases, so it never touches your real `expenses.db` 
 uv run pytest tests/ -v
 ```
 
-About 1,490 tests cover the database layers, agent tools, fallback chain, CSV import and export, login, the Shortcut endpoint, metrics and the Grafana files, deploy settings and the phone layouts (CSS rules are parsed and the search toggle runs under Node when it is installed). Changes go in as small pull requests, tests first.
+About 1,540 tests cover the database layers, agent tools, fallback chain, CSV import and export, login, the Shortcut endpoint, metrics and the Grafana files, deploy settings and the phone layouts (CSS rules are parsed and the search toggle runs under Node when it is installed). Changes go in as small pull requests, tests first.
