@@ -790,12 +790,38 @@ class TestHandleChatImmediate(unittest.TestCase):
 
 
 class TestHandleChatResponse(BaseDbTest):
+    def setUp(self):
+        super().setUp()
+        from expense_tracker_agent import item_question
+        item_question.reset()          # an open "what was this for?" must not leak between tests
+        self.addCleanup(item_question.reset)
+
     def _call(self, pending, messages=None):
         return add_page.handle_chat_response(pending, messages if messages is not None else [])
 
     def test_non_dict_or_incomplete_pending_changes_nothing(self):
         for pending in (None, "x", {}, {"status": "waiting"}):
             self.assertEqual(self._call(pending), (NO_UPDATE,) * 6)
+
+    def test_store_and_amount_only_is_answered_with_the_question_without_calling_the_agent(self):
+        from expense_tracker_agent import item_question
+        item_question.reset()
+        with patch.object(add_page.agent_bridge, "chat") as chat:
+            _, messages, *_ = self._call({"agent_text": "On 2026-06-17: 1.29 at Netto",
+                                          "display_text": "1.29 at Netto"})
+        chat.assert_not_called()
+        self.assertEqual(messages[-1]["text"], item_question.QUESTION)
+        self.assertEqual(add_page.fetch_expenses(), [])
+        item_question.reset()
+
+    def test_the_answer_reaches_the_agent_joined_to_the_waiting_expense(self):
+        from expense_tracker_agent import item_question
+        item_question.reset()
+        self._call({"agent_text": "1.29 at Netto", "display_text": "1.29 at Netto"})
+        with patch.object(add_page.agent_bridge, "chat", return_value="Added") as chat:
+            self._call({"agent_text": "beer", "display_text": "beer"})
+        chat.assert_called_once_with("1.29 at Netto for beer")
+        item_question.reset()
 
     def test_agent_still_running_does_not_trigger_the_fallback_save(self):
         with patch.object(add_page.agent_bridge, "chat", side_effect=add_page.agent_bridge.AgentStillRunning()), \
@@ -840,10 +866,10 @@ class TestHandleChatResponse(BaseDbTest):
 
         with patch.object(add_page.agent_bridge, "chat", side_effect=fake_chat) as chat:
             bubbles, messages, recent, pending, send_dis, input_dis = self._call(
-                {"agent_text": "€10 at Edeka", "display_text": "€10 at Edeka"},
+                {"agent_text": "€10 at Edeka for milk", "display_text": "€10 at Edeka for milk"},
                 [{"role": "user", "text": "€10 at Edeka"}],
             )
-        chat.assert_called_once_with("€10 at Edeka")
+        chat.assert_called_once_with("€10 at Edeka for milk")
         self.assertEqual(messages[-1], {"role": "agent", "text": "Added expense #1."})
         self.assertEqual(len(bubbles), 2)
         self.assertIn("Edeka", _text(recent))
@@ -875,7 +901,7 @@ class TestHandleChatResponse(BaseDbTest):
             raise RuntimeError("429 rate limit")
 
         with patch.object(add_page.agent_bridge, "chat", side_effect=chat_saves_then_fails):
-            _, messages, _, pending, send_dis, input_dis = self._call({"agent_text": "€12.50 at Edeka"})
+            _, messages, _, pending, send_dis, input_dis = self._call({"agent_text": "€12.50 at Edeka for milk"})
         reply = messages[-1]["text"]
         self.assertIn("your expense was saved", reply)
         self.assertIn("Edeka run", reply)
@@ -887,7 +913,7 @@ class TestHandleChatResponse(BaseDbTest):
     def test_agent_error_uses_regex_fallback_and_strips_the_date_prefix(self):
         with patch.object(add_page.agent_bridge, "chat", side_effect=RuntimeError("down")):
             _, messages, _, _, _, _ = self._call(
-                {"agent_text": "On 2026-06-17: €12.50 at Edeka", "selected_date": "2026-06-17"})
+                {"agent_text": "On 2026-06-17: €12.50 at Edeka for milk", "selected_date": "2026-06-17"})
         reply = messages[-1]["text"]
         self.assertIn("Gemini is unavailable", reply)
         self.assertNotIn("rate limit", reply)
@@ -913,7 +939,7 @@ class TestHandleChatResponse(BaseDbTest):
             raise RuntimeError("429")
 
         with patch.object(add_page.agent_bridge, "chat", side_effect=chat_saves_then_fails):
-            _, messages, _, _, _, _ = self._call({"agent_text": "€100 at Edeka"})
+            _, messages, _, _, _, _ = self._call({"agent_text": "€100 at Edeka for milk"})
         self.assertIn("just now", messages[-1]["text"])
         self.assertNotIn("future", messages[-1]["text"])
 

@@ -6,7 +6,7 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
-from expense_tracker_agent import agent_bridge, fallback
+from expense_tracker_agent import agent_bridge, fallback, item_question
 from expense_tracker_agent.db import fetch_expenses
 from expense_tracker_agent.metrics import METRICS
 
@@ -195,6 +195,14 @@ def handle_chat_response(pending, messages):
 
     agent_text = pending["agent_text"]
     selected_date = pending.get("selected_date")
+
+    # A store that sells many things and no item ("4.5 at Edeka"): ask here, in code, instead of
+    # hoping the model asks. The answer comes back as the next message and is joined to this one.
+    action, agent_text = item_question.decide(agent_text)
+    if action == item_question.ASK:
+        updated_messages = (messages or []) + [{"role": "agent", "text": agent_text}]
+        bubbles = [_bubble(m["text"], m["role"] == "user") for m in updated_messages]
+        return bubbles, updated_messages, dash.no_update, {"status": "idle"}, False, False
 
     with agent_bridge.exclusive():  # no Shortcut call may save a row between the snapshot and the check
         id_before = max((r["id"] for r in fetch_expenses()), default=0)
