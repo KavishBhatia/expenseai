@@ -1,7 +1,7 @@
 # ExpenseAI
 
 [![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/expenseai/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/expenseai/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-1540%20passed-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1554%20passed-brightgreen?style=flat-square)
 <!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -143,6 +143,7 @@ expenseai/
 │   ├── tools.py                    # Agent tools and the category list
 │   ├── fallback.py                 # Backup AI -> offline rules -> save and flag
 │   ├── backup_llm.py  offline_rules.py
+│   ├── item_question.py            # Chat asks "what was this for?" for a store and an amount only
 │   ├── categoriser.py  receipt_scanner.py  charts.py
 │   ├── db.py  trip_db.py  recurring.py  paths.py   # SQLite layers, schedule, locations
 │   ├── csv_io.py  dates.py         # CSV decoding, amount and date parsing, safe export
