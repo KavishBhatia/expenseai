@@ -60,6 +60,26 @@ class TestAgentInstruction(unittest.TestCase):
             self.assertIn(merchant, self.instruction)
         self.assertIn("at Action for socks", self.instruction)
 
+    def _ask_rule(self) -> str:
+        self.assertIn("## Asking what it was for", self.instruction)
+        return self.instruction.split("## Asking what it was for")[-1].split("\n## ")[0]
+
+    def test_instruction_asks_what_it_was_for_when_only_a_multi_purpose_store_is_given(self):
+        rule = self._ask_rule()
+        self.assertIn("What was this for?", rule)
+        for store in ("Edeka", "Rewe", "Lidl", "Aldi", "Netto", "Kaufland", "dm", "Rossmann",
+                      "Müller", "Action", "Tedi", "Woolworth", "Amazon"):
+            self.assertIn(store, rule, f"{store} must be in the ask rule")
+
+    def test_ask_rule_still_saves_straight_away_when_the_message_says_what_it_was(self):
+        rule = self._ask_rule()
+        self.assertIn("4.5 at Edeka for milk", rule)
+        self.assertIn("without asking", rule)
+
+    def test_ask_rule_does_not_apply_to_other_merchants(self):
+        rule = self._ask_rule()
+        self.assertIn("every other merchant", rule.lower())
+
     def test_root_agent_instruction_is_a_provider(self):
         # A frozen string would go stale after midnight in a long-running app.
         self.assertTrue(callable(root_agent.instruction))
@@ -260,6 +280,13 @@ class TestShortcutAgentIsAddOnly(unittest.TestCase):
         from expense_tracker_agent.agent import shortcut_agent
         names = [getattr(t, "__name__", str(t)) for t in shortcut_agent.tools]
         self.assertEqual(names, ["add_expense"])
+
+    def test_shortcut_never_asks_what_it_was_for(self):
+        # Apple Pay sends only "amount at store"; a question would mean nothing gets saved.
+        from expense_tracker_agent.agent import _shortcut_instruction
+        text = _shortcut_instruction(None)
+        self.assertIn("Never ask questions", text)
+        self.assertNotIn("What was this for?", text)
 
     def test_instruction_says_to_add_one_expense_and_not_chat(self):
         from expense_tracker_agent.agent import _shortcut_instruction
