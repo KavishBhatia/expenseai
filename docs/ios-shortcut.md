@@ -75,6 +75,26 @@ Automation: **Transaction** (Wallet), your cards, **Run Immediately**. Actions, 
 - **See whether the request arrived:** in Grafana, the dashboard panel **Apple Pay Shortcut requests by outcome** (see the Metrics section of `docs/deploy-oracle.md`) counts every request by result: `added`, `duplicate`, `error` (the text had no readable amount), `unauthorized` (wrong or missing token), `bad_request`, `locked`. If a payment shows nothing there, the request never reached the server, so look at the Shortcut and the phone's connection.
 - **Amount missing from the text:** add a second Show Notification that shows the **Transaction** variable, to see what the payment really gives the Shortcut. In a real test it showed only the bank's merchant name (for example `Netto Marken-Discount` for a Netto shop, or the owner's company name for a smaller shop), followed by what was typed; the amount came from the **Amount** chip. To keep checking for a while, change it to **Amount** + **Provided Input**: the notification then shows exactly the text sent to the app, to compare with the saved row. Delete it when you trust the setup.
 
+## The automation does not run
+
+This is different from "If nothing happens" above. Here the payment goes through, the bank's notification arrives, but the Wallet notification is late or missing, and the Shortcut never starts. The server never gets a request, so nothing in the app can fix it. The trigger reads Apple Wallet's transaction, not the bank's message. Apple's developer forums describe the same thing: the trigger can give up when Wallet receives the transaction late, which is often down to the card provider. No official Apple fix is known, and the settings below are what people report, so none of them is guaranteed.
+
+**1. Find out which case you have (next time it happens).** Write down the time of the bank's notification, the time of Wallet's notification, and whether the popup appeared.
+- Wallet's notification comes minutes or hours after the bank's, or never: Wallet or the bank is late. Items 2, 3 and 6 below.
+- Wallet's notification comes on time but no popup: the automation or the Shortcut. Items 4 and 5.
+
+**2. Let Wallet notify at once** (plain iOS settings). Settings, Notifications, Wallet: Allow Notifications on, and deliver **immediately**, not in the scheduled summary. People report that turning the notification summary off for Wallet fixed late notifications (user report, not confirmed by Apple).
+
+**3. Focus modes and battery** (plain iOS settings). A Focus (Do Not Disturb, Sleep, Work) can hold Wallet's notification: allow Wallet in the Focus. Low Power Mode can delay background work, so test with it off.
+
+**4. Check the automation itself.** In Shortcuts, Automation: trigger **Transaction**, the cards you really pay with (a missing card never fires), **Run Immediately**, and no category filter (one forum report says a category stops it from firing). If it has been unreliable for a while, delete it and create it again (reported to help).
+
+**5. Phone basics.** iOS up to date, restart the phone once, and an internet connection when you pay (the Shortcut needs it to reach the server).
+
+**6. When you cannot fix it: add it by hand.** If the bank tells Wallet late, the trigger can simply miss that payment. Use the manual Shortcut with **Ask for Input** described above and put it on the Home Screen (or the Action Button), so a missed payment takes a few seconds. You can also type it in the app's chat.
+
+**Optional:** report it to Apple with the Feedback Assistant app. The forum threads ask for this so the issue gets attention.
+
 ## Notes
 
 - Keep the token out of screenshots and shared Shortcuts. If it leaks: make a new one, replace it in `.env`, `docker compose up -d`, and update the Shortcut.
